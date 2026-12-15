@@ -9,13 +9,14 @@ import sys
 from PyQt6.QtCore import (QAbstractListModel, QModelIndex, QSize, Qt, QThread, QTimer, QUrl,
                           pyqtSignal)
 from PyQt6.QtGui import (QAction, QColor, QDesktopServices, QFont, QIcon, QImage, QPainter, QPixmap)
-from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog,
+from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
+                             QFileDialog,
                              QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListView,
                              QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
                              QProgressDialog, QPushButton, QScrollArea, QSplitter, QToolButton,
                              QVBoxLayout, QWidget)
 
-from . import finder, formats, install, merge, packs
+from . import finder, formats, install, merge, modrinth, packs
 
 APP_NAME = "Texture Pack Merger"
 THUMB = 64
@@ -203,6 +204,239 @@ class FlowBox(QWidget):
         self.items.append(w)
 
 
+def _count(n):
+    for size, unit in ((1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")):
+        if n >= size:
+            v = n / size
+            return f"{v:.1f}".rstrip("0").rstrip(".") + unit
+    return str(n)
+
+
+class IconLoader(QThread):
+    """Fetches pack icons one after another."""
+    ready = pyqtSignal(str, bytes)
+
+    def __init__(self):
+        super().__init__()
+        self.queue = []
+        self.stop = False
+
+    def want(self, urls):
+        self.queue = [u for u in urls if u] + self.queue
+        if not self.isRunning():
+            self.start()
+
+    def run(self):
+        while self.queue and not self.stop:
+            u = self.queue.pop(0)
+            data = modrinth.icon(u)
+            if data:
+                self.ready.emit(u, data)
+
+
+class ModrinthDialog(QDialog):
+    """Search Modrinth's resource packs and add them to the merge."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.setWindowTitle("Get packs from Modrinth")
+        self.resize(720, 640)
+        self.hits, self.total, self.req = [], 0, 0
+        self.icons = {}
+        self.added = set()
+        self.busy = None
+        self.workers = []
+        v = QVBoxLayout(self)
+        row = QHBoxLayout()
+        self.q = QLineEdit()
+        self.q.setPlaceholderText("Search resource packs on Modrinth, e.g. faithful")
+        self.q.setClearButtonEnabled(True)
+        self.q.textChanged.connect(lambda: self.timer.start())
+        self.q.returnPressed.connect(self.new_search)
+        row.addWidget(self.q, 2)
+        self.size = QComboBox()
+        for label, cats in modrinth.SIZES:
+            self.size.addItem(label, cats)
+        self.size.currentIndexChanged.connect(self.new_search)
+        row.addWidget(self.size)
+        self.sort = QComboBox()
+        for label, key in modrinth.SORTS:
+            self.sort.addItem(label, key)
+        self.sort.currentIndexChanged.connect(self.new_search)
+        row.addWidget(self.sort)
+        v.addLayout(row)
+        self.only = QCheckBox()
+        self.only.setChecked(True)
+        self.only.toggled.connect(self.new_search)
+        v.addWidget(self.only)
+        self.list = QListWidget()
+        self.list.setIconSize(QSize(48, 48))
+        self.list.setWordWrap(True)
+        self.list.setSpacing(2)
+        self.list.itemDoubleClicked.connect(lambda _: self.add())
+        self.list.currentItemChanged.connect(lambda *_: self.update_buttons())
+        v.addWidget(self.list, 1)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        v.addWidget(self.status)
+        row = QHBoxLayout()
+        self.more = QPushButton("Show more")
+        self.more.clicked.connect(lambda: self.run_search(len(self.hits)))
+        row.addWidget(self.more)
+        row.addStretch(1)
+        self.add_btn = QPushButton(theme_icon("download", "list-add"), "Add to my packs")
+        self.add_btn.setDefault(True)
+        self.add_btn.clicked.connect(self.add)
+        row.addWidget(self.add_btn)
+        close = QPushButton("Done")
+        close.clicked.connect(self.accept)
+        row.addWidget(close)
+        v.addLayout(row)
+        self.timer = QTimer(self, singleShot=True, interval=450, timeout=self.new_search)
+        self.loader = IconLoader()
+        self.loader.ready.connect(self.icon_ready)
+        self.refresh_version()
+        self.new_search()
+
+    def refresh_version(self):
+        self.only.setText(f"Only packs made for Minecraft {self.win.project.version}")
+
+    def new_search(self):
+        self.timer.stop()
+        self.run_search(0)
+
+    def run_search(self, offset):
+        self.req += 1
+        req = self.req
+        q = self.q.text()
+        ver = self.win.project.version if self.only.isChecked() else None
+        sort = self.sort.currentData()
+        sizes = self.size.currentData()
+        self.status.setText("Searching Modrinth…")
+        self.more.setEnabled(False)
+        wk = Worker(lambda prog, cancel: modrinth.search(q, ver, sort, offset, sizes))
+        wk.finished_ok.connect(lambda res: self.got(req, offset, res))
+        wk.failed.connect(lambda msg: self.req == req and self.status.setText(msg))
+        self._keep(wk)
+        wk.start()
+
+    def _keep(self, wk):
+        self.workers = [w for w in self.workers if w.isRunning()] + [wk]
+
+    def got(self, req, offset, res):
+        if req != self.req:
+            return  # an older search
+        hits, total = res
+        if offset == 0:
+            self.hits = []
+            self.list.clear()
+        self.hits += hits
+        self.total = total
+        for h in hits:
+            it = QListWidgetItem()
+            it.setData(Qt.ItemDataRole.UserRole, len(self.list))
+            self.list.addItem(it)
+            self.paint(it, h)
+        self.loader.want([h.get("icon_url") for h in hits if h.get("icon_url") not in self.icons])
+        if not self.hits:
+            self.status.setText("No packs found. Try other words, or untick the version box.")
+        else:
+            self.status.setText(f"{_count(total)} packs. Double-click one (or select it and press "
+                                "\"Add to my packs\") to download it and add it.")
+        self.more.setEnabled(len(self.hits) < total)
+        if offset == 0 and self.list.count():
+            self.list.setCurrentRow(0)
+        self.update_buttons()
+
+    def paint(self, it, h):
+        pid = h.get("project_id")
+        done = pid in self.added
+        desc = (h.get("description") or "").strip().replace("\n", " ")
+        if len(desc) > 140:
+            desc = desc[:139] + "…"
+        mark = "✓ Added   " if done else ""
+        it.setText(f"{mark}{h.get('title', '?')}\nby {h.get('author', '?')} · "
+                   f"{_count(int(h.get('downloads', 0)))} downloads\n{desc}")
+        it.setToolTip(f"https://modrinth.com/resourcepack/{h.get('slug', '')}")
+        ic = self.icons.get(h.get("icon_url"))
+        it.setIcon(ic if ic is not None else theme_icon("package-x-generic", "image-x-generic"))
+        if done:
+            f = it.font()
+            f.setBold(True)
+            it.setFont(f)
+
+    def icon_ready(self, url, data):
+        img = QImage.fromData(data)
+        if img.isNull():
+            return
+        ic = QIcon(QPixmap.fromImage(img.scaled(
+            48, 48, Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.FastTransformation if img.width() <= 64 else
+            Qt.TransformationMode.SmoothTransformation)))
+        self.icons[url] = ic
+        for i, h in enumerate(self.hits):
+            if h.get("icon_url") == url and i < self.list.count():
+                self.list.item(i).setIcon(ic)
+
+    def current_hit(self):
+        r = self.list.currentRow()
+        return self.hits[r] if 0 <= r < len(self.hits) else None
+
+    def update_buttons(self):
+        h = self.current_hit()
+        self.add_btn.setEnabled(h is not None and self.busy is None and
+                                h.get("project_id") not in self.added)
+
+    def add(self):
+        h = self.current_hit()
+        if h is None or self.busy is not None or h.get("project_id") in self.added:
+            return
+        ver = self.win.project.version
+        title = h.get("title", "the pack")
+        self.busy = h.get("project_id")
+        self.update_buttons()
+        self.status.setText(f"Downloading {title}…")
+        wk = Worker(lambda prog, cancel: modrinth.download(h, ver, prog, cancel))
+        wk.progress.connect(lambda d, t: self.status.setText(
+            f"Downloading {title}… {int(d * 100 / t)}%" if t else f"Downloading {title}…"))
+
+        def ok(res):
+            path, exact, v = res
+            self.busy = None
+            n = self.win.add_paths([path])
+            if n or any(p.path == path for p in self.win.project.packs):
+                self.added.add(h.get("project_id"))
+                msg = f"Added {title}."
+                if not exact:
+                    made = ", ".join(v.get("game_versions", [])[-3:]) or "another version"
+                    msg += (f" It has no file for {ver}, so you got its newest one "
+                            f"(made for {made}). Some textures may be off.")
+                self.status.setText(msg)
+            else:
+                self.status.setText(f"{title} couldn't be added.")
+            for i, hh in enumerate(self.hits):
+                if hh is h:
+                    self.paint(self.list.item(i), h)
+            self.update_buttons()
+
+        def bad(msg):
+            self.busy = None
+            self.status.setText(msg or "Stopped.")
+            self.update_buttons()
+
+        wk.finished_ok.connect(ok)
+        wk.failed.connect(bad)
+        self._keep(wk)
+        wk.start()
+
+    def done(self, r):
+        self.loader.stop = True
+        for w in self.workers:
+            w.cancel = True
+        super().done(r)
+
+
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -255,6 +489,7 @@ class Window(QMainWindow):
         m = QMenu(add)
         m.addAction("A pack file (.zip)…", self.add_files)
         m.addAction("A pack folder…", self.add_folder)
+        m.addAction("From Modrinth…", self.open_modrinth)
         add.setMenu(m)
         row.addWidget(add)
         self.btn_up = QPushButton(theme_icon("go-up"), "Up")
@@ -268,6 +503,9 @@ class Window(QMainWindow):
         for b in (self.btn_up, self.btn_down, self.btn_remove):
             row.addWidget(b)
         v.addLayout(row)
+        mr = QPushButton(theme_icon("download", "internet-web-browser"), "Get packs from Modrinth…")
+        mr.clicked.connect(self.open_modrinth)
+        v.addWidget(mr)
         v.addWidget(QLabel("<b>Packs on this computer</b><br>"
                            "<small>Double-click one to add it.</small>"))
         self.found_list = QListWidget()
@@ -494,6 +732,17 @@ class Window(QMainWindow):
         d = QFileDialog.getExistingDirectory(self, "Add a resource pack folder", os.path.expanduser("~"))
         if d:
             self.add_paths([d])
+
+    def open_modrinth(self):
+        if getattr(self, "_modrinth", None) is None:
+            self._modrinth = ModrinthDialog(self)
+        else:
+            self._modrinth.refresh_version()
+            if self._modrinth.only.isChecked():
+                self._modrinth.new_search()
+        self._modrinth.show()
+        self._modrinth.raise_()
+        self._modrinth.activateWindow()
 
     def add_found(self, item):
         if item is None:

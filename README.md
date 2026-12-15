@@ -5,7 +5,10 @@ Pick textures from several Minecraft resource packs and make one pack out of the
 1. **Add packs.** Zips, folders, or a zip full of pack zips. Packs already in your
    Minecraft instances (MCOS launcher, Prism, ATLauncher, the official launcher) are listed
    too, so you can add one with a double-click. The top pack wins, like Minecraft's own list.
-   Drag to reorder.
+   Drag to reorder. **Get packs from Modrinth…** searches Modrinth's resource packs
+   (only resource packs; size and sort filters, made for your Minecraft version by
+   default) and downloads one with a double-click into
+   `~/.local/share/texture-pack-merger/modrinth`.
 2. **Pick textures.** Every texture the packs change is in a grid (Blocks, Items, Mobs &
    entities, Armor, Menus & HUD, Sky & effects, Mods) with a search. Click one to see every
    pack's version side by side, plus Minecraft's default, then click the one you want.
