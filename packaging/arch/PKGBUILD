@@ -1,0 +1,16 @@
+# Arch package of Texture Pack Merger. Built by .github/workflows/build.yml from the
+# repository's files (TPM_SRC).
+pkgname=texture-pack-merger
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Pick textures from several Minecraft resource packs and make one pack"
+arch=(any)
+url="https://github.com/MCOperatingSystem/texture-pack-merger"
+license=(GPL-3.0-or-later)
+depends=(python python-pyqt6)
+
+package() {
+    local src=${TPM_SRC:-$startdir/../..}
+    "$src/packaging/install.sh" "$pkgdir" "$pkgver"
+    install -Dm644 "$src/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
