@@ -1,0 +1,35 @@
+# Once a week: adds new Minecraft releases to data/formats.json (their resource pack format,
+# read from Mojang's client jars) and, if anything changed, puts out a new release.
+
+name: Minecraft versions
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the formats
+        run: python3 tools/gen-formats.py data/formats.json
+      - name: Commit and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet data/formats.json; then
+            echo "No new Minecraft versions."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Add new Minecraft versions"
+          git push origin HEAD:main
+          # a push made with this token doesn't start other workflows, so start the release
+          gh workflow run build.yml --ref main --repo "$GITHUB_REPOSITORY"

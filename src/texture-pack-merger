@@ -1,0 +1,59 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Texture Pack Merger: pick textures from several Minecraft resource packs and make one pack.
+#
+#   texture-pack-merger                          opens the window
+#   texture-pack-merger [PACK...]                opens it with these packs added
+#   texture-pack-merger --merge OUT.zip --version 1.21.11 PACK...
+#                                                merges without a window (top pack first)
+
+import os
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+for lib in ("/usr/lib/texture-pack-merger", HERE):
+    if os.path.isdir(os.path.join(lib, "texture_merger")):
+        sys.path.insert(0, lib)
+        break
+
+
+def merge_cli(args):
+    from texture_merger import formats, merge, packs
+    out, version, paths = None, formats.VERSIONS[0][0], []
+    it = iter(args)
+    for a in it:
+        if a == "--merge":
+            out = next(it, None)
+        elif a == "--version":
+            version = next(it, version)
+        else:
+            paths.append(a)
+    if not out or not paths:
+        sys.exit("usage: texture-pack-merger --merge OUT.zip [--version V] PACK...")
+    if not formats.format_of(version):
+        sys.exit(f"Unknown Minecraft version {version}.")
+    pr = merge.Project()
+    pr.set_version(version)
+    for p in paths:
+        try:
+            pr.packs += packs.open_packs(p)
+        except packs.NotAPack as e:
+            sys.exit(str(e))
+    name = os.path.basename(out)[:-4] if out.lower().endswith(".zip") else os.path.basename(out)
+    res = pr.write(out, name)
+    print(f"{out}: {res['files']} files from {len(res['packs'])} packs, Minecraft {version}")
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help"):
+        print(__doc__ or "usage: texture-pack-merger [PACK...] | --merge OUT.zip [--version V] PACK...")
+        return 0
+    if "--merge" in args:
+        return merge_cli(args)
+    from texture_merger import app
+    return app.main([sys.argv[0]], packs=[a for a in args if not a.startswith("-")])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

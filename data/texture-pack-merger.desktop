@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Texture Pack Merger
+GenericName=Resource pack merger
+Comment=Pick textures from several Minecraft resource packs and make one pack
+Exec=texture-pack-merger %F
+Icon=applications-graphics
+Terminal=false
+Categories=Game;Graphics;
+Keywords=minecraft;resource;texture;pack;merge;combine;mix;
