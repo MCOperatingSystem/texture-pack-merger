@@ -41,11 +41,19 @@ class Instance:
         self.name, self.launcher, self.mcdir, self.version = name, launcher, mcdir, version
 
     @property
+    def short(self):
+        """"Survival (1.21.11)"; the version only when the name doesn't already say it."""
+        name = "Minecraft launcher" if self.launcher == "Minecraft" else self.name
+        if self.version and self.version not in name:
+            return f"{name} ({self.version})"
+        return name
+
+    @property
     def label(self):
-        v = f" ({self.version})" if self.version else ""
+        """short, plus which launcher it's in: "Survival (1.21.11) · Prism"."""
         if self.launcher == "Minecraft":
-            return f"Minecraft launcher{v}"
-        return f"{self.name}{v} - {self.launcher}"
+            return self.short
+        return f"{self.short} · {self.launcher}"
 
     @property
     def resourcepacks(self):
@@ -145,7 +153,8 @@ def installed_packs(insts=None):
                 continue
             if key not in found:
                 found[key] = (p, [])
-            found[key][1].append(inst.label)
+            if inst.short not in found[key][1]:
+                found[key][1].append(inst.short)
     return sorted(found.values(), key=lambda x: os.path.basename(x[0]).lower())
 
 

@@ -8,8 +8,10 @@ import sys
 
 from PyQt6.QtCore import (QAbstractListModel, QModelIndex, QSize, Qt, QThread, QTimer, QUrl,
                           pyqtSignal)
-from PyQt6.QtGui import (QAction, QColor, QDesktopServices, QFont, QIcon, QImage, QPainter, QPixmap)
+from PyQt6.QtGui import (QAction, QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QImage,
+                         QPainter, QPalette, QPixmap)
 from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
+                             QStyle, QStyledItemDelegate, QStyleOptionViewItem,
                              QFileDialog,
                              QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListView,
                              QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
@@ -90,6 +92,122 @@ class Thumbs:
 
     def clear(self):
         self.cache.clear()
+
+
+SUB_ROLE = Qt.ItemDataRole.UserRole + 1   # second line of a list row
+WARN_ROLE = Qt.ItemDataRole.UserRole + 2  # second line in warning colour
+WARN = QColor("#e08a00")
+
+
+def _dim(pal):
+    c = pal.color(QPalette.ColorRole.Text)
+    c.setAlpha(160)
+    return c
+
+
+class TwoLineDelegate(QStyledItemDelegate):
+    """A list row: icon, a title line and a smaller second line, each cut with … to fit
+    (the whole text is in the tooltip), so long names never wrap into a jumble."""
+
+    def __init__(self, parent, icon=32):
+        super().__init__(parent)
+        self.icon = icon
+
+    def sizeHint(self, option, index):
+        fm = option.fontMetrics
+        return QSize(100, max(self.icon, fm.height() * 2 + 2) + 10)
+
+    def paint(self, p, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        title, sub = opt.text, index.data(SUB_ROLE) or ""
+        opt.text = ""
+        opt.icon = QIcon()
+        style = opt.widget.style() if opt.widget else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, p, opt.widget)
+        r = opt.rect.adjusted(5, 5, -5, -5)
+        ic = index.data(Qt.ItemDataRole.DecorationRole)
+        x = r.left()
+        if isinstance(ic, QIcon) and not ic.isNull():
+            ic.paint(p, x, r.top() + (r.height() - self.icon) // 2, self.icon, self.icon)
+            x += self.icon + 8
+        w = r.right() - x
+        selected = bool(opt.state & QStyle.StateFlag.State_Selected)
+        pal = opt.palette
+        text = pal.color(QPalette.ColorRole.HighlightedText if selected else QPalette.ColorRole.Text)
+        f = QFont(opt.font)
+        if not (index.flags() & Qt.ItemFlag.ItemIsEnabled):
+            text = _dim(pal)
+        f.setBold(bool(index.flags() & Qt.ItemFlag.ItemIsEnabled))
+        fm = QFontMetrics(f)
+        p.save()
+        p.setFont(f)
+        p.setPen(text)
+        top = r.top() + (r.height() - (fm.height() + QFontMetrics(opt.font).height())) // 2
+        if not sub:
+            top = r.top() + (r.height() - fm.height()) // 2
+        p.drawText(x, top, w, fm.height(), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   fm.elidedText(title, Qt.TextElideMode.ElideRight, w))
+        if sub:
+            f2 = QFont(opt.font)
+            fm2 = QFontMetrics(f2)
+            p.setFont(f2)
+            p.setPen(text if selected else (WARN if index.data(WARN_ROLE) else _dim(pal)))
+            p.drawText(x, top + fm.height(), w, fm2.height(),
+                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                       fm2.elidedText(sub, Qt.TextElideMode.ElideRight, w))
+        p.restore()
+
+
+class TileDelegate(QStyledItemDelegate):
+    """A texture tile: picture, then its name and the pack it comes from on their own lines,
+    each cut with … to fit."""
+
+    def sizeHint(self, option, index):
+        return QSize(THUMB + 56, THUMB + 12 + option.fontMetrics.height() * 2 + 6)
+
+    def paint(self, p, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        opt.text = ""
+        opt.icon = QIcon()
+        selected = bool(opt.state & QStyle.StateFlag.State_Selected)
+        pal = opt.palette
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if selected or opt.state & QStyle.StateFlag.State_MouseOver:
+            c = pal.color(QPalette.ColorRole.Highlight)
+            if not selected:
+                c.setAlpha(60)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(c)
+            p.drawRoundedRect(opt.rect.adjusted(1, 1, -1, -1), 5, 5)
+        p.restore()
+        r = opt.rect.adjusted(3, 4, -3, -2)
+        ic = index.data(Qt.ItemDataRole.DecorationRole)
+        if isinstance(ic, QIcon) and not ic.isNull():
+            ic.paint(p, r.left() + (r.width() - THUMB) // 2, r.top(), THUMB, THUMB)
+        name, src = (index.data(Qt.ItemDataRole.DisplayRole) or "\n").split("\n", 1)
+        picked = bool(index.data(Qt.ItemDataRole.FontRole))
+        if picked:
+            src = "✔ " + src
+        text = pal.color(QPalette.ColorRole.HighlightedText if selected else QPalette.ColorRole.Text)
+        f = QFont(opt.font)
+        f.setBold(bool(index.data(Qt.ItemDataRole.FontRole)))
+        fm = QFontMetrics(f)
+        y = r.top() + THUMB + 4
+        p.save()
+        p.setFont(f)
+        p.setPen(text)
+        p.drawText(r.left(), y, r.width(), fm.height(), Qt.AlignmentFlag.AlignCenter,
+                   fm.elidedText(name, Qt.TextElideMode.ElideRight, r.width()))
+        f2 = QFont(opt.font)
+        fm2 = QFontMetrics(f2)
+        p.setFont(f2)
+        p.setPen(text if selected else (pal.color(QPalette.ColorRole.Highlight) if picked else _dim(pal)))
+        p.drawText(r.left(), y + fm.height(), r.width(), fm2.height(), Qt.AlignmentFlag.AlignCenter,
+                   fm2.elidedText(src, Qt.TextElideMode.ElideMiddle, r.width()))
+        p.restore()
 
 
 class TextureModel(QAbstractListModel):
@@ -480,10 +598,16 @@ class Window(QMainWindow):
         self.pack_list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.pack_list.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.pack_list.model().rowsMoved.connect(self.packs_reordered)
-        self.pack_list.setWordWrap(True)
+        self.pack_list.setItemDelegate(TwoLineDelegate(self.pack_list))
+        self.pack_list.setUniformItemSizes(True)
         self.pack_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.pack_list.customContextMenuRequested.connect(self.pack_menu)
         v.addWidget(self.pack_list, 3)
+        self.mismatch = QLabel()
+        self.mismatch.setWordWrap(True)
+        self.mismatch.setStyleSheet(f"color: {WARN.name()}")
+        self.mismatch.hide()
+        v.addWidget(self.mismatch)
         row = QHBoxLayout()
         add = QPushButton(theme_icon("list-add"), "Add pack")
         m = QMenu(add)
@@ -509,7 +633,8 @@ class Window(QMainWindow):
         v.addWidget(QLabel("<b>Packs on this computer</b><br>"
                            "<small>Double-click one to add it.</small>"))
         self.found_list = QListWidget()
-        self.found_list.setWordWrap(True)
+        self.found_list.setItemDelegate(TwoLineDelegate(self.found_list, 0))
+        self.found_list.setUniformItemSizes(True)
         self.found_list.itemDoubleClicked.connect(self.add_found)
         v.addWidget(self.found_list, 2)
         row2 = QHBoxLayout()
@@ -527,7 +652,7 @@ class Window(QMainWindow):
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 0, 0, 0)
         v.addWidget(QLabel("<b>2. Pick textures</b><br><small>Click a texture, then click the one "
-                           "you want on the right. Bold = you picked it.</small>"))
+                           "you want on the right. ✔ = you picked it.</small>"))
         row = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search, e.g. diamond")
@@ -548,9 +673,8 @@ class Window(QMainWindow):
         self.grid.setMovement(QListView.Movement.Static)
         self.grid.setUniformItemSizes(True)
         self.grid.setIconSize(QSize(THUMB, THUMB))
-        self.grid.setGridSize(QSize(THUMB + 50, THUMB + 46))
-        self.grid.setWordWrap(True)
-        self.grid.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.grid.setItemDelegate(TileDelegate(self.grid))
+        self.grid.setSpacing(4)
         self.grid.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.grid.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.grid.customContextMenuRequested.connect(self.grid_menu)
@@ -678,13 +802,17 @@ class Window(QMainWindow):
         for path, where in self.found:
             if os.path.realpath(path) in have or install.is_ours(path):
                 continue  # packs this app made aren't offered as ingredients
-            it = QListWidgetItem(f"{packs.pretty_name(path)}\n  in {', '.join(sorted(set(where)))}")
+            name = packs.pretty_name(path)
+            inside = "in " + ", ".join(where)
+            it = QListWidgetItem(name)
+            it.setData(SUB_ROLE, inside)
             it.setData(Qt.ItemDataRole.UserRole, path)
-            it.setToolTip(path)
+            it.setToolTip(f"{name}\n{inside}\n\n{path}")
             self.found_list.addItem(it)
         if not self.found_list.count():
-            it = QListWidgetItem("All of them are added." if self.found else
-                                 "None found. Packs in your Minecraft instances show up here.")
+            it = QListWidgetItem("All of them are added" if self.found else "None found")
+            if not self.found:
+                it.setData(SUB_ROLE, "Packs in your Minecraft instances show up here.")
             it.setFlags(Qt.ItemFlag.NoItemFlags)
             self.found_list.addItem(it)
 
@@ -821,27 +949,37 @@ class Window(QMainWindow):
         cur = self.selected_pack()
         self.pack_list.blockSignals(True)
         self.pack_list.clear()
+        off = 0
         for i, p in enumerate(self.project.packs):
             fits = p.fits(self.project.fmt)
-            sub = f"made for {p.made_for}" if p.made_for else "version not given"
+            sub = f"for Minecraft {p.made_for}" if p.made_for else "no Minecraft version given"
             if not fits:
-                sub += f" (not {self.project.version}: some textures may be off)"
-            it = QListWidgetItem(f"{i + 1}. {p.name}\n{sub}")
+                sub = "⚠ " + sub
+                off += 1
+            it = QListWidgetItem(f"{i + 1}. {p.name}")
+            it.setData(SUB_ROLE, sub)
+            it.setData(WARN_ROLE, not fits)
             it.setData(Qt.ItemDataRole.UserRole, p.id)
             pm = QPixmap()
             if p.icon and pm.loadFromData(p.icon):
                 it.setIcon(QIcon(pm))
             else:
                 it.setIcon(theme_icon("package-x-generic", "folder"))
-            tip = p.description + "\n\n" + p.path if p.description else p.path
-            if not fits:
-                it.setForeground(QColor("#c07000"))
-            it.setToolTip(tip)
+            tip = f"{p.name}\n{sub}"
+            if p.description:
+                tip += "\n\n" + p.description
+            it.setToolTip(tip + "\n\n" + p.path)
             self.pack_list.addItem(it)
             if cur is not None and p.id == cur.id:
                 self.pack_list.setCurrentItem(it)
+        self.mismatch.setText(
+            f"⚠ {'This pack was' if off == 1 else f'{off} packs were'} made for another Minecraft "
+            f"version than {self.project.version}: some of their textures may look wrong or be "
+            "missing in the game.")
+        self.mismatch.setVisible(off > 0)
         if not self.project.packs:
-            it = QListWidgetItem("No packs yet.\nUse \"Add pack\" or pick one below.")
+            it = QListWidgetItem("No packs yet")
+            it.setData(SUB_ROLE, "Use \"Add pack\" or pick one below.")
             it.setFlags(Qt.ItemFlag.NoItemFlags)
             self.pack_list.addItem(it)
         self.pack_list.blockSignals(False)
