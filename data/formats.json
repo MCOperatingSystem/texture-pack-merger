@@ -1,6 +1,7 @@
 {
 "_note": "Resource pack format of each Minecraft release (newest first), read from Mojang's client jars by tools/gen-formats.py.",
 "versions": [
+  ["26.4.1", [104, 0]],
   ["26.4", [104, 0]],
   ["26.3", [97, 1]],
   ["26.2", [88, 0]],
