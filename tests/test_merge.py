@@ -55,14 +55,6 @@ class Base(unittest.TestCase):
         with open(out, "rb") as f:
             return zipfile.ZipFile(io.BytesIO(f.read())), res
 
-    @unittest.skipUnless(sys.platform == "win32", "only Windows locks open files")
-    def test_pack_in_use(self):
-        pr = self.project(self.zip("p.zip", {"pack.mcmeta": mcmeta(), T + "block/a.png": b"1"}))
-        self.build(pr)
-        with open(os.path.join(self.dir, "out.zip"), "rb"):
-            with self.assertRaisesRegex(PermissionError, "Close Minecraft"):
-                self.build(pr)
-
 
 class TestFormats(unittest.TestCase):
     def test_versions(self):
@@ -235,6 +227,14 @@ class TestMerge(Base):
         a, b = self.two()
         z, _ = self.build(self.project(a, b, version="1.20.1"))
         self.assertEqual(json.loads(z.read("pack.mcmeta"))["pack"]["pack_format"], 15)
+
+    @unittest.skipUnless(sys.platform == "win32", "only Windows locks open files")
+    def test_pack_in_use(self):
+        pr = self.project(self.zip("p.zip", {"pack.mcmeta": mcmeta(), T + "block/a.png": b"1"}))
+        self.build(pr)
+        with open(os.path.join(self.dir, "out.zip"), "rb"):
+            with self.assertRaisesRegex(PermissionError, "Close Minecraft"):
+                self.build(pr)
 
     def test_overlay_flattened(self):
         p = self.zip("O.zip", {"pack.mcmeta": mcmeta(34, overlays={"entries": [
