@@ -260,6 +260,20 @@ class TestInstall(Base):
 
 
 class TestFinder(Base):
+    @unittest.skipUnless(sys.platform == "win32", "Windows' folders")
+    def test_windows(self):
+        old, os.environ["APPDATA"] = os.environ["APPDATA"], self.dir
+        try:
+            os.makedirs(os.path.join(self.dir, ".minecraft", "versions", "1.21.11"))
+            prism = os.path.join(self.dir, "PrismLauncher", "instances", "Mine")
+            os.makedirs(os.path.join(prism, "minecraft"))
+            open(os.path.join(prism, "instance.cfg"), "w").write("name=My world\n")
+            self.assertEqual([(i.name, i.launcher) for i in finder.instances()],
+                             [("My world", "Prism"), ("Minecraft", "Minecraft")])
+        finally:
+            os.environ["APPDATA"] = old
+
+    @unittest.skipIf(sys.platform == "win32", "Linux' folders")
     def test_instances(self):
         home = self.dir
         os.environ["HOME"] = home
