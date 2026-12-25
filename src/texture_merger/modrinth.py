@@ -28,6 +28,7 @@ class ModrinthError(Exception):
 def _agent():
     v = "dev"
     for p in ("/usr/share/texture-pack-merger/version",
+              os.path.join(os.path.dirname(__file__), "..", "VERSION"),  # the Windows build
               os.path.join(os.path.dirname(__file__), "..", "..", "VERSION")):
         try:
             with open(p) as f:

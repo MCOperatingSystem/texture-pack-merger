@@ -6,6 +6,7 @@ import glob
 import json
 import os
 import re
+import sys
 
 from . import formats
 
@@ -25,6 +26,13 @@ def cache_home():
 def launcher_dirs():
     """(launcher name, kind, folder) of every launcher that might be installed."""
     d, h = data_home(), home()
+    if sys.platform == "win32":
+        a = os.environ.get("APPDATA") or os.path.join(h, "AppData", "Roaming")
+        return [
+            ("ATLauncher", "atl", os.path.join(a, "ATLauncher")),
+            ("Prism", "prism", os.path.join(a, "PrismLauncher")),
+            ("Minecraft", "vanilla", os.path.join(a, ".minecraft")),
+        ]
     return [
         ("MCOS launcher", "atl", os.path.join(d, "mcos-launcher")),
         ("ATLauncher", "atl", os.path.join(d, "atlauncher")),

@@ -52,8 +52,8 @@ class Base(unittest.TestCase):
     def build(self, pr):
         out = os.path.join(self.dir, "out.zip")
         res = pr.write(out, "Test")
-        z = zipfile.ZipFile(out)
-        return z, res
+        with open(out, "rb") as f:
+            return zipfile.ZipFile(io.BytesIO(f.read())), res
 
 
 class TestFormats(unittest.TestCase):
@@ -165,7 +165,7 @@ class TestMerge(Base):
         credits = z.read("credits.txt").decode()
         self.assertIn("A", credits)
         self.assertIn("B", credits)
-        self.assertTrue(install.is_ours(z.filename))
+        self.assertTrue(install.is_ours(os.path.join(self.dir, "out.zip")))
         # pick B's water: its animation file must not come along from A
         pr.pick(T + "block/water.png", pr.packs[1].id)
         pr.pick(T + "item/stick.png", merge.DEFAULT)
@@ -228,6 +228,14 @@ class TestMerge(Base):
         z, _ = self.build(self.project(a, b, version="1.20.1"))
         self.assertEqual(json.loads(z.read("pack.mcmeta"))["pack"]["pack_format"], 15)
 
+    @unittest.skipUnless(sys.platform == "win32", "only Windows locks open files")
+    def test_pack_in_use(self):
+        pr = self.project(self.zip("p.zip", {"pack.mcmeta": mcmeta(), T + "block/a.png": b"1"}))
+        self.build(pr)
+        with open(os.path.join(self.dir, "out.zip"), "rb"):
+            with self.assertRaisesRegex(PermissionError, "Close Minecraft"):
+                self.build(pr)
+
     def test_overlay_flattened(self):
         p = self.zip("O.zip", {"pack.mcmeta": mcmeta(34, overlays={"entries": [
             {"directory": "ov", "formats": [42, 99]}]}),
@@ -260,6 +268,20 @@ class TestInstall(Base):
 
 
 class TestFinder(Base):
+    @unittest.skipUnless(sys.platform == "win32", "Windows' folders")
+    def test_windows(self):
+        old, os.environ["APPDATA"] = os.environ["APPDATA"], self.dir
+        try:
+            os.makedirs(os.path.join(self.dir, ".minecraft", "versions", "1.21.11"))
+            prism = os.path.join(self.dir, "PrismLauncher", "instances", "Mine")
+            os.makedirs(os.path.join(prism, "minecraft"))
+            open(os.path.join(prism, "instance.cfg"), "w").write("name=My world\n")
+            self.assertEqual([(i.name, i.launcher) for i in finder.instances()],
+                             [("My world", "Prism"), ("Minecraft", "Minecraft")])
+        finally:
+            os.environ["APPDATA"] = old
+
+    @unittest.skipIf(sys.platform == "win32", "Linux' folders")
     def test_instances(self):
         home = self.dir
         os.environ["HOME"] = home

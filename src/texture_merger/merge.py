@@ -11,6 +11,7 @@ sounds.json, fonts, atlases) are combined the same way instead of one pack winni
 import datetime
 import json
 import os
+import sys
 import posixpath
 import re
 import zipfile
@@ -251,7 +252,13 @@ class Project:
                     done += 1
                     if progress and done % 50 == 0:
                         progress(done, total)
-            os.replace(tmp, out_path)
+            try:
+                os.replace(tmp, out_path)
+            except PermissionError:
+                if sys.platform == "win32" and os.path.exists(out_path):  # Windows locks open files
+                    raise PermissionError(f"{os.path.basename(out_path)} is open in another program. Close "
+                                          "Minecraft (or turn the pack off there), then try again.") from None
+                raise
         except BaseException:
             try:
                 os.unlink(tmp)
