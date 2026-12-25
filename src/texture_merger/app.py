@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboB
                              QVBoxLayout, QWidget)
 
 from . import finder, formats, install, merge, modrinth, packs
+from .dark_mode import apply_color_scheme
 
 APP_NAME = "Texture Pack Merger"
 THUMB = 64
@@ -1392,6 +1393,7 @@ def _res(pack, tex, fmt):
 
 def main(argv=None, packs=None):
     app = QApplication(sys.argv if argv is None else argv)
+    apply_color_scheme(app)
     app.setApplicationName(APP_NAME)
     app.setDesktopFileName("texture-pack-merger")
     w = Window()
