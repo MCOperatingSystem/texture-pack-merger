@@ -165,7 +165,7 @@ class TestMerge(Base):
         credits = z.read("credits.txt").decode()
         self.assertIn("A", credits)
         self.assertIn("B", credits)
-        self.assertTrue(install.is_ours(z.filename))
+        self.assertTrue(install.is_ours(os.path.join(self.dir, "out.zip")))
         # pick B's water: its animation file must not come along from A
         pr.pick(T + "block/water.png", pr.packs[1].id)
         pr.pick(T + "item/stick.png", merge.DEFAULT)
