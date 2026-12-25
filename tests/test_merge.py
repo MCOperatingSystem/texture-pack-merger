@@ -52,8 +52,16 @@ class Base(unittest.TestCase):
     def build(self, pr):
         out = os.path.join(self.dir, "out.zip")
         res = pr.write(out, "Test")
-        z = zipfile.ZipFile(out)
-        return z, res
+        with open(out, "rb") as f:
+            return zipfile.ZipFile(io.BytesIO(f.read())), res
+
+    @unittest.skipUnless(sys.platform == "win32", "only Windows locks open files")
+    def test_pack_in_use(self):
+        pr = self.project(self.zip("p.zip", {"pack.mcmeta": mcmeta(), T + "block/a.png": b"1"}))
+        self.build(pr)
+        with open(os.path.join(self.dir, "out.zip"), "rb"):
+            with self.assertRaisesRegex(PermissionError, "Close Minecraft"):
+                self.build(pr)
 
 
 class TestFormats(unittest.TestCase):
