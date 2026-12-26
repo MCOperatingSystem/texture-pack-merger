@@ -10,9 +10,9 @@ INF = math.inf
 
 def _data_file():
     here = os.path.dirname(os.path.realpath(__file__))
-    for p in ("/usr/share/texture-pack-merger/formats.json",
+    for p in (os.path.join(os.environ.get("TEXTURE_MERGER_DATA", here), "formats.json"),  # the phone app
+              "/usr/share/texture-pack-merger/formats.json",
               os.path.join(here, "..", "..", "data", "formats.json"),
-              os.path.join(here, "formats.json"),
               os.path.join(here, "..", "formats.json")):  # the Windows build
         if os.path.isfile(p):
             return p

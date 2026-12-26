@@ -1,0 +1,32 @@
+.side { padding: 0 4px; }
+.warn { color: var(--warn); font-size: 14px; }
+.badge img { image-rendering: pixelated; }
+.pack { padding-right: 6px; }
+.pack .mid { text-align: left; }
+.arrows { display: flex; flex: none; }
+.arrows button { width: 44px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 22px; }
+.arrows button:active { background: var(--high); }
+.arrows button:disabled { opacity: .25; }
+.hit { padding-right: 8px; }
+.hit + .hit { box-shadow: 0 -1px 0 var(--line); }
+.hit .badge { width: 52px; height: 52px; }
+.two { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.got { color: var(--main); width: 48px; display: flex; justify-content: center; }
+.chips.line { flex-wrap: nowrap; overflow-x: auto; margin-left: -16px; margin-right: -16px; padding: 2px 16px; }
+.chips.line::-webkit-scrollbar { display: none; }
+.chips.line .chip { flex: none; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 10px; }
+.grid .empty { grid-column: 1 / -1; }
+.frame { display: flex; align-items: center; justify-content: center; position: relative; width: 100%; padding-top: 100%; border-radius: 14px; overflow: hidden; background: repeating-conic-gradient(#9a9a9a 0 25%, #b8b8b8 0 50%) 0 0 / 16px 16px; box-shadow: 0 0 0 1px var(--line); }
+.frame .tex { position: absolute; left: 6%; top: 6%; width: 88%; height: 88%; object-fit: contain; image-rendering: pixelated; }
+.frame .tex.strip { object-fit: cover; object-position: top; }
+.frame .icon { position: absolute; left: calc(50% - 12px); top: calc(50% - 12px); color: #333; }
+.frame i { position: absolute; right: 4px; bottom: 4px; min-width: 20px; padding: 0 5px; border-radius: 10px; font: 600 12px/20px Roboto, sans-serif; text-align: center; background: rgba(0,0,0,.7); color: #fff; }
+.tile { min-width: 0; text-align: center; }
+.tile .label { display: block; font-size: 12px; line-height: 1.25; padding-top: 5px; color: var(--dim); height: 36px; overflow: hidden; }
+.tile.picked .frame, .choice.on .frame { box-shadow: 0 0 0 3px var(--main); }
+.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; padding: 4px; }
+.choice { text-align: center; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.choice.on { color: var(--main); }
+.choice > span:last-child { display: block; padding-top: 6px; }
+.soft .button { margin-top: 4px; }

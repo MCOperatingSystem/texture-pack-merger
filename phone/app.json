@@ -1,0 +1,9 @@
+{
+  "id": "org.mcos.texturepackmerger",
+  "name": "Texture Pack Merger",
+  "apk": "texture-pack-merger",
+  "python": ["../src/texture_merger"],
+  "data": {"../data": "app"},
+  "share": ["application/zip", "application/x-zip-compressed"],
+  "open": ["application/zip"]
+}
