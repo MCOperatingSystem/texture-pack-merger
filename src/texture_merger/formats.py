@@ -14,6 +14,7 @@ def _data_file():
               "/usr/share/texture-pack-merger/formats.json",
               os.path.join(here, "..", "..", "data", "formats.json"),
               os.path.join(here, "..", "formats.json")):  # the Windows build
+        p = os.path.normpath(p)  # (in the Windows and Mac builds this folder itself isn't there)
         if os.path.isfile(p):
             return p
     raise FileNotFoundError("formats.json")
