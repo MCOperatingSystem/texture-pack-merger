@@ -42,6 +42,11 @@ texture-pack-merger --merge out.zip --version 1.21.11 top-pack.zip other-pack.zi
 ## Install
 
 **Windows:** run `texture-pack-merger-VERSION-windows-setup.exe` from [Releases](../../releases).
+On a PC with an ARM processor (Snapdragon), take `texture-pack-merger-VERSION-windows-arm64-setup.exe`.
+
+**Mac (not tested):** `texture-pack-merger-VERSION-mac-apple-silicon-untested.dmg`, or `mac-intel` for an Intel Mac, from
+[Releases](../../releases). Nobody has tried it on a real Mac, so parts of it may not work. macOS 14 or newer; the first
+time, allow it in System Settings > Privacy & Security.
 
 **Linux:** Get the `.rpm`, `.deb` or Arch package from [Releases](../../releases), or from the MCOS
 Store. Needs Python 3 and PyQt6.
