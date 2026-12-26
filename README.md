@@ -46,6 +46,11 @@ texture-pack-merger --merge out.zip --version 1.21.11 top-pack.zip other-pack.zi
 **Linux:** Get the `.rpm`, `.deb` or Arch package from [Releases](../../releases), or from the MCOS
 Store. Needs Python 3 and PyQt6.
 
+**Phone:** install it with MCOS Updater, or take `texture-pack-merger-VERSION.apk` from
+[Releases](../../releases). It's in `phone/`, uses the same Python as the computer version and is built
+with [the MCOS phone kit](https://github.com/Kinggregv2/MCOS-store/tree/main/phone-kit). The finished pack
+goes to the phone's Download folder.
+
 ## Building
 
 Every merge to `main` builds all three packages and publishes them as a new release
