@@ -281,7 +281,22 @@ class TestFinder(Base):
         finally:
             os.environ["APPDATA"] = old
 
-    @unittest.skipIf(sys.platform == "win32", "Linux' folders")
+    @unittest.skipUnless(sys.platform == "darwin", "a Mac's folders")
+    def test_mac(self):
+        old, os.environ["HOME"] = os.environ["HOME"], self.dir
+        try:
+            support = os.path.join(self.dir, "Library", "Application Support")
+            os.makedirs(os.path.join(support, "minecraft", "versions", "1.21.11"))
+            prism = os.path.join(support, "PrismLauncher", "instances", "Mine")
+            os.makedirs(os.path.join(prism, "minecraft"))
+            with open(os.path.join(prism, "instance.cfg"), "w") as f:
+                f.write("name=My world\n")
+            self.assertEqual([(i.name, i.launcher) for i in finder.instances()],
+                             [("My world", "Prism"), ("Minecraft", "Minecraft")])
+        finally:
+            os.environ["HOME"] = old
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux' folders")
     def test_instances(self):
         home = self.dir
         os.environ["HOME"] = home

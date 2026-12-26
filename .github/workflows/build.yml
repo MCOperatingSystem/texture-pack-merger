@@ -129,7 +129,13 @@ jobs:
 
   windows:
     needs: version
-    runs-on: windows-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x64, runner: windows-latest}
+          - {arch: arm64, runner: windows-11-arm}
     env:
       PYTHONUTF8: "1"
     steps:
@@ -152,8 +158,43 @@ jobs:
         run: packaging/windows/try.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: texture-pack-merger-windows
+          name: texture-pack-merger-windows-${{ matrix.arch }}
           path: out/*.exe
+
+  # The Mac version. Nobody tests it on a real Mac, and its file name, first start and the release say so.
+  mac:
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {chip: apple-silicon, runner: macos-15}
+          - {chip: intel, runner: macos-15-intel}
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test on Mac
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m pip install --disable-pip-version-check -q PyQt6
+          python -m unittest discover -s tests -v
+      - uses: Kinggregv2/MCOS-store/mac-kit@main
+        with:
+          name: Texture Pack Merger
+          slug: texture-pack-merger
+          version: ${{ needs.version.outputs.version }}
+          pip: PyQt6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: texture-pack-merger-mac-${{ matrix.chip }}
+          path: out/*.dmg
 
   # The phone app (phone/), made with the kit all MCOS phone apps share
   android:
@@ -196,7 +237,7 @@ jobs:
 
   release:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    needs: [version, rpm, arch, deb, windows, android, android-test]
+    needs: [version, rpm, arch, deb, windows, mac, android, android-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -206,6 +247,7 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
+          NOTE: "**Mac:** the Mac version (.dmg) is not tested. Nobody has tried it on a real Mac, so parts of it may not work."
         run: |
           ls -l out
           tag=v${{ needs.version.outputs.version }}
@@ -215,5 +257,5 @@ jobs:
           else
             # (the tag is made by GitHub's own token, which doesn't start this workflow again)
             gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title "Texture Pack Merger $tag" --generate-notes --latest
+              --title "Texture Pack Merger $tag" --notes "$NOTE" --generate-notes --latest
           fi

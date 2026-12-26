@@ -33,6 +33,14 @@ def launcher_dirs():
             ("Prism", "prism", os.path.join(a, "PrismLauncher")),
             ("Minecraft", "vanilla", os.path.join(a, ".minecraft")),
         ]
+    if sys.platform == "darwin":
+        a = os.path.join(h, "Library", "Application Support")
+        return [
+            ("ATLauncher", "atl", os.path.join(a, "com.atlauncher.ATLauncher")),
+            ("ATLauncher", "atl", os.path.join(a, "ATLauncher")),
+            ("Prism", "prism", os.path.join(a, "PrismLauncher")),
+            ("Minecraft", "vanilla", os.path.join(a, "minecraft")),
+        ]
     return [
         ("MCOS launcher", "atl", os.path.join(d, "mcos-launcher")),
         ("ATLauncher", "atl", os.path.join(d, "atlauncher")),

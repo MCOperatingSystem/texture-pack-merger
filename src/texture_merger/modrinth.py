@@ -31,7 +31,7 @@ def _agent():
               os.path.join(os.path.dirname(__file__), "..", "VERSION"),  # the Windows build
               os.path.join(os.path.dirname(__file__), "..", "..", "VERSION")):
         try:
-            with open(p) as f:
+            with open(os.path.normpath(p)) as f:
                 v = f.read().strip() or v
                 break
         except OSError:
